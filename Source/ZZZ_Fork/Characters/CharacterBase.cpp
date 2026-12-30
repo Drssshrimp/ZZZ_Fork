@@ -3,8 +3,14 @@
 
 #include "CharacterBase.h"
 #include "ZZZCharacterMovementComponent.h"
+#include "TimelineRule/TimelineRuleManagerComponent.h"
+#include "TimelineRule/TimelineRuleIDs.h"
+#include "Components/DodgeChargeComponent.h"
+#include "Components/MeleeTraceComponent.h"
+#include "MotionWarpingComponent.h"
 #include "AbilitySystemComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Controller.h"
 #include "AbilitySystemBlueprintLibrary.h"
@@ -12,6 +18,11 @@
 #include "Kismet/KismetSystemLibrary.h"
 #include "Camera/CameraComponent.h"
 #include "GameFramework/SpringArmComponent.h"
+#include "Animation/AnimInstance.h"
+#include "Animation/AnimMontage.h"
+#include "EnhancedInputComponent.h"
+#include "InputAction.h"
+#include "InputActionValue.h"
 
 // Sets default values
 ACharacterBase::ACharacterBase(const FObjectInitializer& ObjectInitializer)
@@ -23,6 +34,14 @@ ACharacterBase::ACharacterBase(const FObjectInitializer& ObjectInitializer)
 	AbilitySystemComponent = CreateDefaultSubobject<UAbilitySystemComponent>(TEXT("AbilitySystemComponent"));
 	AbilitySystemComponent->SetIsReplicated(true);
 	AbilitySystemComponent->SetReplicationMode(EGameplayEffectReplicationMode::Mixed);
+
+	TimelineRuleManagerComponent = CreateDefaultSubobject<UTimelineRuleManagerComponent>(TEXT("TimelineRuleManager"));
+
+	DodgeChargeComponent = CreateDefaultSubobject<UDodgeChargeComponent>(TEXT("DodgeCharge"));
+
+	MotionWarpingComponent = CreateDefaultSubobject<UMotionWarpingComponent>(TEXT("MotionWarping"));
+
+	MeleeTraceComponent = CreateDefaultSubobject<UMeleeTraceComponent>(TEXT("MeleeTrace"));
 
 
 
@@ -101,7 +120,8 @@ void ACharacterBase::SendAbilitiesChangedEvent()
 void ACharacterBase::BeginPlay()
 {
 	Super::BeginPlay();
-	
+
+	GrantAbilities(StartingAbilities);
 }
 
 UAbilitySystemComponent* ACharacterBase::GetAbilitySystemComponent() const
@@ -123,6 +143,51 @@ void ACharacterBase::PossessedBy(AController* NewController)
 void ACharacterBase::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
+
+	TryCancelMontageByMoveInput();
+}
+
+void ACharacterBase::TryCancelMontageByMoveInput()
+{
+	// 无移动输入，不管
+	const FVector MoveInput = GetLastMovementInputVector();
+	if (MoveInput.IsNearlyZero())
+	{
+		return;
+	}
+
+	// 当前不在「允许被移动打断」的窗口，不管
+	if (!TimelineRuleManagerComponent ||
+		!TimelineRuleManagerComponent->IsRuleActive(static_cast<int32>(ETimelineRuleID::Cancel_AllowMove)))
+	{
+		return;
+	}
+
+	USkeletalMeshComponent* SkeletalMesh = GetMesh();
+	if (!SkeletalMesh)
+	{
+		return;
+	}
+
+	UAnimInstance* AnimInstance = SkeletalMesh->GetAnimInstance();
+	if (!AnimInstance)
+	{
+		return;
+	}
+
+	UAnimMontage* ActiveMontage = AnimInstance->GetCurrentActiveMontage();
+	if (!ActiveMontage)
+	{
+		return;
+	}
+
+	// 打断后摇后回到 walk（而非直接冲刺），移动输入从 walk 重新蓄力才再冲刺
+	if (UZZZCharacterMovementComponent* MoveComp = Cast<UZZZCharacterMovementComponent>(GetCharacterMovement()))
+	{
+		MoveComp->StopSprint();
+	}
+
+	StopAnimMontage(ActiveMontage);
 }
 
 // Called to bind functionality to input
@@ -130,5 +195,31 @@ void ACharacterBase::SetupPlayerInputComponent(UInputComponent* PlayerInputCompo
 {
 	Super::SetupPlayerInputComponent(PlayerInputComponent);
 
+	if (UEnhancedInputComponent* EnhancedInput = Cast<UEnhancedInputComponent>(PlayerInputComponent))
+	{
+		if (MoveAction)
+		{
+			EnhancedInput->BindAction(MoveAction, ETriggerEvent::Triggered, this, &ACharacterBase::Move);
+		}
+	}
+}
+
+void ACharacterBase::Move(const FInputActionValue& Value)
+{
+	const FVector2D Axis = Value.Get<FVector2D>();
+
+	LastMoveAxis = Axis;
+	LastMoveCallTime = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
+
+	if (!Controller)
+	{
+		return;
+	}
+
+	const FRotator YawRotation(0.f, Controller->GetControlRotation().Yaw, 0.f);
+	const FVector Forward = FRotationMatrix(YawRotation).GetUnitAxis(EAxis::X);
+	const FVector Right = FRotationMatrix(YawRotation).GetUnitAxis(EAxis::Y);
+	AddMovementInput(Forward, Axis.Y);
+	AddMovementInput(Right, Axis.X);
 }
 
