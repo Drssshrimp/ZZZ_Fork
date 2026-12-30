@@ -1,6 +1,7 @@
 # ZZZ_Fork 角色卡通渲染系统 — AI 技术对照文档
 
 > 本文档面向 AI Agent 与技术美术/程序开发者，提供 `CharacterRendering` 分支的精确资产路径、参数规范、架构边界、关键蓝图逻辑与已知坑点。所有路径、数量与配置均基于项目实测结果。
+> 实机 PIE 性能数据、瓶颈拆解与后续优化路线图见 [`Performance_Analysis.md`](./Performance_Analysis.md)。
 
 ---
 
@@ -20,13 +21,17 @@
 
 - `Source/**`（C++ 战斗与框架源码）
 - `Config/**`（尤其是 `Config/DefaultEngine.ini`，临时 CoreRedirects 仅允许通过命令行 `-ini:` 传入）
-- `Content/BasicLevel.umap`、`Content/BP_ZZZBasicGameMode.uasset`
-- `Content/Blueprints/**`（含 `BP_Miyabi`、`ABP_MiyabiLocomotion`）
+- `Content/BP_ZZZBasicGameMode.uasset`
+- `Content/Blueprints/ABP/**`（如 `ABP_MiyabiLocomotion`）
 - `Content/GA/**`、`Content/TimelineRule/**`
 - `Content/Input/**`（含 `IMC_Default`、`IMC_MouseLook`、`IA_*`）
 - `Content/Animation/**/SK_*_Full_Skeleton.uasset`（包含战斗用 `Weapon_Base` / `Weapon_Tip` Socket）
 - `Content/Animation/**/SK_*_Full_PhysicsAsset.uasset`
 - `Content/Animation/**/Montage/**`
+
+> **已按用户要求完成的战斗侧渲染适配（仅限渲染接入，零战斗逻辑改动）**：
+> - `Content/Blueprints/Characters/BP_Miyabi.uasset`：已挂载 `AC_ZZZHeadDriver`（组件名 `ZZZHeadDriver`）并编译保存。
+> - `Content/BasicLevel.umap`：已新增 `PP_Global`（手动曝光 `EV100=0.0`、`MotionBlurAmount=0.0`、关闭 `Lumen GI` 与 `Lumen Reflections`）、移除 `VolumetricCloud_0`、`SkyLight_0` 设 `Intensity=0.6` 且 `bRealTimeCapture=false`、`BP_ZZZLightDriver_C_4` 归零 `Roll`（`Pitch=-35, Yaw=42, Roll=0`）并对齐暖白主光色 `(1.0, 0.973324, 0.901042, 1.0)`。
 
 ---
 
@@ -94,7 +99,7 @@
 | `*_N`（法线） | `False` | `TC_Normalmap` | **全部 9 张法线贴图均为 `flip_green_channel = False`（DirectX `-Y`）** |
 | `*_ORM` | `False` | `TC_Masks` | `R = AO`, `G = Roughness`, `B = Metallic` |
 | `*_Mask2` | `False` | `TC_Masks` | 二次元材质 ID / 高光 / 特殊遮罩 |
-| 增量渲染贴图 | — | — | `T_{Miyabi,Lycaon,Soukaku}_Face_Lightmap_Clean`、`T_{Miyabi,Lycaon,Soukaku}_Face_Mask`、`T_{Miyabi,Lycaon,Soukaku}_Ramp`、`T_Miyabi_Hair_MatCap`、`T_Miyabi_Hair_SpecMask`、`T_Miyabi_Hair_SpecMask_UE` |
+| 增量渲染贴图 | — | — | `T_{Miyabi,Lycaon,Soukaku}_Face_Lightmap_Clean`、`T_{Miyabi,Lycaon,Soukaku}_Face_Mask`（已由 `TC_VECTOR_DISPLACEMENTMAP` 优化为 **`TC_Masks`**, `SRGB=False`，3 张合计省 `~12 MB`）、`T_{Miyabi,Lycaon,Soukaku}_Ramp`（`T_Lycaon_Ramp` 已由 `TC_EDITOR_ICON` 修正为 `TC_Default`）、`T_Miyabi_Hair_MatCap`、`T_Miyabi_Hair_SpecMask`、`T_Miyabi_Hair_SpecMask_UE` |
 
 **骨骼网格（`SK_{Miyabi,Lycaon,Soukaku}_Full`）**：
 - 采用 UE 原生 **Z-Up 厘米制**，`Root` 参考姿势严格为 `(0,0,0) / (0,0,0) / (1,1,1)`。

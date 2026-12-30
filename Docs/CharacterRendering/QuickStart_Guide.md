@@ -1,7 +1,7 @@
 # 《绝区零》角色卡通渲染系统 — 使用指南与场景搭建手册
 
 > 面向项目队友与开发者：不需要专门学过渲染原理，也能快速理解**光照是怎么驱动的、关联了哪些蓝图和文件、搭新场景时要做什么和不要做什么**。
-> 如需 AI / TA 级完整参数、表达式统计与脚本坑点，请查阅同目录下的 [`AI_Technical_Reference.md`](./AI_Technical_Reference.md)。
+> 如需 AI / TA 级完整参数、表达式统计与脚本坑点，请查阅 [`AI_Technical_Reference.md`](./AI_Technical_Reference.md)；如需实机性能基线、已做优化与后续瓶颈分析，请查阅 [`Performance_Analysis.md`](./Performance_Analysis.md)。
 
 ---
 
@@ -98,28 +98,28 @@ BP_ZZZLightDriver（场景里唯一的主光驱动器）
 ### 必须要做什么（Do）
 
 1. **放且仅放 1 个 `BP_ZZZLightDriver`**：旋转它决定主光与阴影方向，在 Details 面板调 `MainLightIntensity` 与 `MainLightColor`。
-2. **补齐基础环境光照**：放置 `SkyLight`（开启 **`Real Time Capture`**，参考强度 `0.6`）、`SkyAtmosphere`、`ExponentialHeightFog`。
-3. **锁定曝光（非常重要）**：放置 `PostProcessVolume`，勾选 **`Infinite Extent (Unbound)`**，在 Exposure 里设为：
-   - `Metering Mode` = **`Manual`**
-   - `Min EV100` = `0.0`，`Max EV100` = `0.0`
-   - `Exposure Compensation` = `0.0`
-   - 关闭 `Apply Physical Camera Exposure`
-   - *不锁定曝光的话，卡通材质会被自动曝光拉得忽明忽暗或泛白。*
-4. **角色配置**：战斗角色蓝图直接使用已绑好 `MI_ZZZ_*` + `*_Outline` 的 `SK_*_Full` 骨骼网格，并挂载 **`AC_ZZZHeadDriver`** 组件以获得正确的面部 SDF 阴影。
+2. **补齐基础环境光照**：放置 `SkyLight`（参考强度 `0.6`；静态光照环境建议**关闭 `Real Time Capture`** 以省每帧天空卷积开销）、`SkyAtmosphere`、`ExponentialHeightFog`。
+3. **锁定曝光与关闭多余后期（非常重要）**：放置 `PostProcessVolume`，勾选 **`Infinite Extent (Unbound)`**，建议同时配置：
+   - Exposure：`Metering Mode` = **`Manual`**，`Min/Max EV100 = 0.0`，`Exposure Compensation = 0.0`，关闭 `Apply Physical Camera Exposure`（防止自动曝光导致卡通画面忽明忽暗或泛白）；
+   - Motion Blur：`Amount = 0.0`（关闭动态模糊，更符合二次元画风并节省 GPU）；
+   - GI / Reflections：`Dynamic Global Illumination Method = None`、`Reflection Method = None`（卡通材质不依赖 Lumen 反射，可直接省去 Lumen 开销）。
+4. **角色配置**：战斗角色蓝图直接使用已绑好 `MI_ZZZ_*` + `*_Outline` 的 `SK_*_Full` 骨骼网格，并挂载 **`AC_ZZZHeadDriver`** 组件（**`BP_Miyabi` 已挂载完毕**）以获得正确的面部 SDF 阴影。
 5. **日常微调外观**：颜色、高光范围、描边粗细等参数一律通过各角色目录下的 **`MI_ZZZ_*` 材质实例** 调整。
 
 ### 不要做什么（Don't）
 
 1. **不要**再额外部署普通 `DirectionalLight`：会和 `BP_ZZZLightDriver` 内部的平行光叠加冲突，导致光影方向分裂。
 2. **不要**在同一个关卡放多个 `BP_ZZZLightDriver`：会互相抢写 `MPC_ZZZGlobal` 和阴影 RenderTarget。
-3. **不要**随意打开大改 4 个主材质（尤其是 `M_ZZZ_Universal` 节点多，且此前为修复材质编辑器崩溃已展开全部折叠子图）。
-4. **不要**给任何 `*_N` 法线贴图勾选 **`Flip Green Channel`**：全部 9 张法线贴图已按 DirectX `-Y` 与修正后的 FBX Binormal 对齐（`Flip Green Channel = False`）；也不要改动 `*_ORM` / `*_Mask2` 的 `sRGB = False` 和 `TC_Masks` 压缩设置。
-5. **不要**移动或重命名 `/Game/Characters/Mat/**` 或 `/Game/Characters/BluePrint/**` 目录，否则全局材质与蓝图引用会断链。
-6. **不要**覆盖或修改 `SK_*_Full_Skeleton` 骨骼文件（战斗用的 `Weapon_Base` / `Weapon_Tip` Socket 位于其中）。
+3. **不要**放置不必要的 `VolumetricCloud`（体积云）等写实大气开销（`BasicLevel` 已移除，实测单此项占 `~1.06 ms` GPU）。
+4. **不要**随意打开大改 4 个主材质（尤其是 `M_ZZZ_Universal` 节点多，且此前为修复材质编辑器崩溃已展开全部折叠子图）。
+5. **不要**给任何 `*_N` 法线贴图勾选 **`Flip Green Channel`**：全部 9 张法线贴图已按 DirectX `-Y` 与修正后的 FBX Binormal 对齐（`Flip Green Channel = False`）；也不要改动 `*_ORM` / `*_Mask2` / `*_Face_Mask` 的 `sRGB = False` 和 `TC_Masks` 压缩设置。
+6. **不要**移动或重命名 `/Game/Characters/Mat/**` 或 `/Game/Characters/BluePrint/**` 目录，否则全局材质与蓝图引用会断链。
+7. **不要**覆盖或修改 `SK_*_Full_Skeleton` 骨骼文件（战斗用的 `Weapon_Base` / `Weapon_Tip` Socket 位于其中）。
 
 ---
 
 ## 五、与战斗系统的协作边界说明
 
-- **零侵入改动**：本分支未修改 `Source/**`、`Config/**`（含 `DefaultEngine.ini`）、`Content/BasicLevel.umap`、`Content/BP_ZZZBasicGameMode.uasset`、`Content/Blueprints/**`（含 `BP_Miyabi`、`ABP_MiyabiLocomotion`）、`Content/GA/**`、`Content/Input/**`、`Content/TimelineRule/**`、`SK_*_Full_Skeleton`、`SK_*_Full_PhysicsAsset` 及 `Montage/**`。
+- **核心战斗逻辑零改动**：`Source/**`、`Config/**`（含 `DefaultEngine.ini`）、`Content/BP_ZZZBasicGameMode.uasset`、`Content/GA/**`、`Content/Input/**`、`Content/TimelineRule/**`、`SK_*_Full_Skeleton`、`SK_*_Full_PhysicsAsset` 及 `Montage/**` 均未改动。
+- **战斗测试场景与角色适配**：已在 `Content/BasicLevel.umap` 补齐 `PP_Global`（手动曝光 + 关闭动态模糊/Lumen）、移除 `VolumetricCloud_0`、校准 `SkyLight_0` 与 `BP_ZZZLightDriver` 旋转/色温，并已在 `BP_Miyabi` 上挂载 `AC_ZZZHeadDriver`（`ZZZHeadDriver`）组件。
 - **动画 Root Lock**：展示控制器使用的 20 条移动/入场动画勾选了 `Force Root Lock`（防止原地播放时跳动），**原有的 `Enable Root Motion` 开关全部保持不变**，不影响战斗系统的 Root Motion 位移。
