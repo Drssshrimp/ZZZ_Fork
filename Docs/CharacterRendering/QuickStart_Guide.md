@@ -1,72 +1,125 @@
-# 《绝区零》角色卡通渲染系统 — 快速上手指南
+# 《绝区零》角色卡通渲染系统 — 使用指南与场景搭建手册
 
-> 写给不需要懂渲染原理的同学：照着下面的步骤就能直接看效果、调灯光、把卡通渲染接到自己的关卡里，而且**完全不会影响战斗系统**。
-
----
-
-## 一、这是什么？
-
-这套系统把《绝区零》风格的二次元卡通渲染（俗称“三渲二”：硬边缘明暗、头发高光、角色黑描边）和一个独立的测试展示场景迁移到了 `ZZZ_Fork` 的 `CharacterRendering` 分支中。
-
-目前已经接入三位角色：**星见雅（Miyabi）**、**苍角（Soukaku）**、**冯·莱卡恩（Lycaon）**。
+> 面向项目队友与开发者：不需要专门学过渲染原理，也能快速理解**光照是怎么驱动的、关联了哪些蓝图和文件、搭新场景时要做什么和不要做什么**。
+> 如需 AI / TA 级完整参数、表达式统计与脚本坑点，请查阅同目录下的 [`AI_Technical_Reference.md`](./AI_Technical_Reference.md)。
 
 ---
 
-## 二、3 步直接体验效果
+## 一、快速试玩（测试场景）
 
-1. 用 **Unreal Engine 5.8+** 打开项目 `ZZZ_Fork.uproject`。
-2. 在内容浏览器里双击打开测试地图：
-   - **`/Game/Maps/L_ZZZRenderTest`**（文件位置：`Content/Maps/L_ZZZRenderTest.umap`）
-3. 直接点击顶部工具栏的 **Play（运行）** 即可开始体验！
-
-### 展示场景操作键位
+1. 使用 **Unreal Engine 5.8+** 打开 `ZZZ_Fork.uproject`。
+2. 打开独立渲染测试地图：**`/Game/Maps/L_ZZZRenderTest`**（`Content/Maps/L_ZZZRenderTest.umap`）。
+3. 点击 **Play（运行）** 即可预览三位角色：**苍角（Soukaku）**、**星见雅（Miyabi）**、**冯·莱卡恩（Lycaon）**。
 
 | 操作 | 按键 |
 | :--- | :--- |
-| 前后左右移动 | `W` `A` `S` `D` |
-| 旋转镜头看角度 | 移动鼠标（垂直方向灵敏度已调低一半，更顺手） |
-| 切换角色（苍角 → 星见雅 → 莱卡恩 循环） | **`Space`（空格键）** |
-| 拉近 / 拉远镜头 | **鼠标滚轮** |
-| 平移镜头看细节 | **按住鼠标中键拖拽** |
-| 一键重置镜头 | **`R`** |
+| 移动 | `W` `A` `S` `D` |
+| 旋转镜头 | 鼠标移动（垂直灵敏度已减半，避免上下甩动过快） |
+| 切换角色（循环） | **`Space`（空格键）** |
+| 缩放距离 | **鼠标滚轮** |
+| 平移视角 | **按住鼠标中键拖拽** |
+| 重置镜头 | **`R`** |
 
-> 小提示：在测试场景里按空格是**切换角色**，不是跳跃；这只发生在 `L_ZZZRenderTest` 展示地图里，不会影响原本战斗地图的按键。
-
----
-
-## 三、怎么调光看效果？
-
-不需要改任何材质节点，只要动一下灯光就行：
-
-1. 在右侧 **大纲（Outliner）** 里展开 **`Lighting`** 文件夹，选中 **`BP_ZZZLightDriver`**。
-2. 按 **`E`** 键旋转它：实时就能看到角色脸上和衣服上的卡通阴影、高光跟着太阳角度变化。
-3. 在右下角 **细节（Details）** 面板里，可以直接调整：
-   - **`MainLightIntensity`**：主光亮度（默认 `1.0`）
-   - **`MainLightColor`**：主光颜色（默认略微偏暖的白色）
+> 说明：在 `L_ZZZRenderTest` 里空格键只用于切换展示角色（通过 `BP_ZZZThirdPerson` 内部直接监听 `SpaceBar` 实现），没有改动战斗用的 `Content/Input/IMC_Default.uasset`。
 
 ---
 
-## 四、怎么把卡通渲染用到战斗关卡 / 角色里？
+## 二、光照是如何驱动的？
 
-1. **角色模型直接自带卡通材质**：
-   - 三个角色骨骼网格（`SK_Miyabi_Full`、`SK_Soukaku_Full`、`SK_Lycaon_Full`）已经直接绑好了新的 `MI_ZZZ_*` 卡通材质和描边。战斗角色只要用的还是这三个模型，进游戏就自动是卡通渲染效果。
-2. **关卡里放一盏主光驱动器**：
-   - 把 `/Game/Characters/BluePrint/BP_ZZZLightDriver` 拖进你的关卡里（负责提供主光方向和实时阴影）。
-3. **（可选）让脸部阴影更自然**：
-   - 如果想让角色转动头部时，脸部明暗阴影跟着头朝向自动过渡，在你的角色蓝图里添加一个 **`/Game/Characters/BluePrint/AC_ZZZHeadDriver`** 组件即可。
+这套卡通渲染**不是靠 UE 默认 PBR 灯光自己算出来的**，而是由一套轻量的驱动蓝图把主光、阴影和头部朝向写给材质：
+
+### 1. 主光与全局阴影驱动链
+
+```text
+BP_ZZZLightDriver（场景里唯一的主光驱动器）
+  ├── DirectionalLight         提供场景主平行光
+  ├── ShadowCapture            实时捕获近景角色自阴影  ──> RT_CharShadowMap
+  ├── ShadowCapture_Far        实时捕获远景场景阴影    ──> RT_SceneShadowMap
+  ├── EnvCubeCapture           实时捕获环境反射立方体  ──> RTC_CharEnvCube
+  └── AC_ZZZEditorLightTick    编辑器模式下也能实时刷新
+            │
+            ▼ 写入全局参数集合
+      MPC_ZZZGlobal（主光方向 / 颜色 / 强度 / 阴影参数）
+            │
+            ▼ 所有角色材质统一读取
+  M_ZZZ_Universal / M_ZZZ_Face / M_ZZZ_Hair / M_ZZZ_Outline
+```
+
+- 在 Outliner 选中 `BP_ZZZLightDriver` 后按 **`E`** 旋转，角色身上的明暗分界、阴影和高光就会实时联动。
+- 在 Details 面板调整 **`MainLightIntensity`**（主光强度，默认 `1.0`）和 **`MainLightColor`**（主光颜色）。
+
+### 2. 角色面部阴影驱动链
+
+```text
+角色蓝图上的 AC_ZZZHeadDriver 组件
+  └── 每帧读取头部骨骼 Forward / Right 朝向
+            │
+            ▼ 写入面部材质参数
+        M_ZZZ_Face 采样 T_*_Face_Lightmap_Clean（SDF 光照图）
+            │
+            ▼
+   转头/转光时，脸部保持干净柔和的二次元阴影过渡，不出现脏黑块
+```
+
+### 3. 辅助组件与描边机制
+
+- **`BP_ZZZLightingVolume`**：区域光照体积，用于局部环境光 / 色调覆盖。
+- **`AC_ZZZShadowTarget`**：阴影捕获目标标记组件。
+- **描边**：通过骨骼网格的 `OverlayMaterial` 绑定 `*_Outline` 实例（主材质 `M_ZZZ_Outline`），配合 `SK_*_Full` 模型 `UV1` 通道里的八面体平滑法线（`MF_ZZZ_DecodeSmoothNormalUV1`）做背面挤出，避免硬边处描边断开。
 
 ---
 
-## 五、协作防踩坑提示
+## 三、关联的蓝图与核心文件清单
 
-- **哪些目录是渲染系统专用的（平时写战斗逻辑不用管）**：
-  - `Content/Characters/**`（主材质、材质函数、渲染蓝图、展示控制器）
-  - `Content/Maps/L_ZZZRenderTest.umap`（独立渲染测试地图）
-  - `Content/Animation/*/Materials/MI_ZZZ_*`（三位角色的卡通材质实例）
-- **展示动画为什么不会“一跳一跳”**：
-  - 展示控制器用到的 20 条移动/入场动画勾选了 `Force Root Lock`，防止原地播放时角色位置乱跳。
-  - 这些动画原本的 `Enable Root Motion` 开关**完全没有改动**，不影响战斗系统的 Root Motion 位移。
-- **武器 Socket 完好保留**：
-  - `SK_*_Full_Skeleton` 骨骼文件没有被修改或覆盖，战斗用的 `Weapon_Base` / `Weapon_Tip` Socket 原样保留。
-- **平时建议**：
-  - 尽量不要直接双击打开 `M_ZZZ_Universal` 去大改节点（这个主材质节点非常多，且此前为了修复打开崩溃，把折叠子图全部展开成扁平结构了）；日常调颜色、高光、描边粗细，请直接改各角色 `Materials/` 目录下的 **`MI_ZZZ_*` 材质实例**。
+| 分类 | 路径 / 资产名 | 作用说明 |
+| :--- | :--- | :--- |
+| **渲染驱动蓝图**<br>`/Game/Characters/BluePrint/` | `BP_ZZZLightDriver` | **必放**。主光 + 近/远阴影捕获 + 环境捕获驱动器 |
+| | `AC_ZZZHeadDriver` | **推荐挂载**。驱动角色面部 SDF 阴影朝向 |
+| | `AC_ZZZShadowTarget` | 阴影捕获目标标记组件 |
+| | `AC_ZZZEditorLightTick` | 编辑器态实时刷新光照组件（已内置在 `BP_ZZZLightDriver`） |
+| | `BP_ZZZLightingVolume` | 区域光照体积（按需放置） |
+| | `BP_ZZZCharacterBase` | 场景静态展示角色基类 |
+| **展示控制器蓝图**<br>`/Game/Characters/BluePrint/` | `GM_ZZZRenderTest` | 仅测试关卡用的 GameMode |
+| | `PC_ZZZRenderInspect` | 展示用 PlayerController（挂载 `AC_RenderInspectCamera`） |
+| | `AC_RenderInspectCamera` | 滚轮缩放、中键平移、`R` 键重置镜头组件 |
+| | `BP_ZZZThirdPerson` | 展示用可操控角色（含 3 角色切换、垂直灵敏度 ×0.5） |
+| **主材质与全局数据**<br>`/Game/Characters/Mat/` | `M_ZZZ_Universal` / `M_ZZZ_Face` / `M_ZZZ_Hair` / `M_ZZZ_Outline` | 4 个卡通渲染主材质（身体武器 / 脸 / 头发 / 描边） |
+| | `Data/MPC_ZZZGlobal` | 全局光照与阴影参数集合 |
+| | `Data/RT_CharShadowMap`、`Data/RT_SceneShadowMap`、`Data/RTC_CharEnvCube` | 实时阴影与环境反射 RenderTarget |
+| | `Mat_Functions/MF_ZZZ_*`（21 个） | 描边、SDF 面部、平滑法线解码、Ramp、Rim、SSS 等公共函数 |
+| | `BlackMask`、`WhiteMask`、`Data/T_ZZZ_Ramp_Placeholder` | 默认占位遮罩与 Ramp |
+| **角色材质实例**<br>`/Game/Animation/<角色>/Materials/` | `MI_ZZZ_<角色>_*` 及对应 `*_Outline`（共 24 个） | 日常调色、高光、描边粗细**改这里** |
+| **渲染测试地图** | `/Game/Maps/L_ZZZRenderTest.umap` | 独立展示关卡（与 `BasicLevel` 完全分离） |
+
+---
+
+## 四、搭建新场景（战斗关 / 正式关）实操清单
+
+### 必须要做什么（Do）
+
+1. **放且仅放 1 个 `BP_ZZZLightDriver`**：旋转它决定主光与阴影方向，在 Details 面板调 `MainLightIntensity` 与 `MainLightColor`。
+2. **补齐基础环境光照**：放置 `SkyLight`（开启 **`Real Time Capture`**，参考强度 `0.6`）、`SkyAtmosphere`、`ExponentialHeightFog`。
+3. **锁定曝光（非常重要）**：放置 `PostProcessVolume`，勾选 **`Infinite Extent (Unbound)`**，在 Exposure 里设为：
+   - `Metering Mode` = **`Manual`**
+   - `Min EV100` = `0.0`，`Max EV100` = `0.0`
+   - `Exposure Compensation` = `0.0`
+   - 关闭 `Apply Physical Camera Exposure`
+   - *不锁定曝光的话，卡通材质会被自动曝光拉得忽明忽暗或泛白。*
+4. **角色配置**：战斗角色蓝图直接使用已绑好 `MI_ZZZ_*` + `*_Outline` 的 `SK_*_Full` 骨骼网格，并挂载 **`AC_ZZZHeadDriver`** 组件以获得正确的面部 SDF 阴影。
+5. **日常微调外观**：颜色、高光范围、描边粗细等参数一律通过各角色目录下的 **`MI_ZZZ_*` 材质实例** 调整。
+
+### 不要做什么（Don't）
+
+1. **不要**再额外部署普通 `DirectionalLight`：会和 `BP_ZZZLightDriver` 内部的平行光叠加冲突，导致光影方向分裂。
+2. **不要**在同一个关卡放多个 `BP_ZZZLightDriver`：会互相抢写 `MPC_ZZZGlobal` 和阴影 RenderTarget。
+3. **不要**随意打开大改 4 个主材质（尤其是 `M_ZZZ_Universal` 节点多，且此前为修复材质编辑器崩溃已展开全部折叠子图）。
+4. **不要**给任何 `*_N` 法线贴图勾选 **`Flip Green Channel`**：全部 9 张法线贴图已按 DirectX `-Y` 与修正后的 FBX Binormal 对齐（`Flip Green Channel = False`）；也不要改动 `*_ORM` / `*_Mask2` 的 `sRGB = False` 和 `TC_Masks` 压缩设置。
+5. **不要**移动或重命名 `/Game/Characters/Mat/**` 或 `/Game/Characters/BluePrint/**` 目录，否则全局材质与蓝图引用会断链。
+6. **不要**覆盖或修改 `SK_*_Full_Skeleton` 骨骼文件（战斗用的 `Weapon_Base` / `Weapon_Tip` Socket 位于其中）。
+
+---
+
+## 五、与战斗系统的协作边界说明
+
+- **零侵入改动**：本分支未修改 `Source/**`、`Config/**`（含 `DefaultEngine.ini`）、`Content/BasicLevel.umap`、`Content/BP_ZZZBasicGameMode.uasset`、`Content/Blueprints/**`（含 `BP_Miyabi`、`ABP_MiyabiLocomotion`）、`Content/GA/**`、`Content/Input/**`、`Content/TimelineRule/**`、`SK_*_Full_Skeleton`、`SK_*_Full_PhysicsAsset` 及 `Montage/**`。
+- **动画 Root Lock**：展示控制器使用的 20 条移动/入场动画勾选了 `Force Root Lock`（防止原地播放时跳动），**原有的 `Enable Root Motion` 开关全部保持不变**，不影响战斗系统的 Root Motion 位移。
