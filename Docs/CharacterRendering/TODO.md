@@ -11,7 +11,7 @@
 | B | 部分高光 / MatCap / 边缘光不响应 | 同上 | **已修复**：定位并修复 `M_ZZZ_Universal`（4 处）与 `M_ZZZ_Hair`（1 处）对 `MainLightIntensity` / `MainLightColor` 的响应 |
 | C | 角色光照与 UE 大气系统（`SkyAtmosphere` / `SkyLight`）不联动 | 调整大气/天空时 | **已规避（不做深度联动）**：维持"调颜色/调 `BP_ZZZLightDriver` 参数而非依赖大气实时驱动"的使用规范 |
 
-> 以下记录阶段 1 的实测结论与阶段 2 的落地状态；尚未实机走完的场景验收与阶段 3 性能优化保持未勾选。
+> 以下记录阶段 1 的实测结论与阶段 2 的落地状态；阶段 1 实机验收已完成，阶段 2 实机确认与阶段 3 性能优化保持未勾选。
 
 ---
 
@@ -20,7 +20,7 @@
 ### 1.1 复现与基线记录
 - [x] 在 `L_ZZZRenderTest`（`/Game/Maps/ZZZRenderTest/L_ZZZRenderTest`）以 PIE Simulate 验证基线：`MainLightIntensity = 1.0, MainLightColor = (1,1,1,1)` 对比 `MainLightIntensity = 0.2, MainLightColor = (0.35, 0.55, 1.0, 1.0)`。
 - [x] 核对曝光配置：`PP_Global` 已设为手动 `EV100=0.0`，排除了自动曝光抵消亮度变化的干扰。
-- [ ] 在 `BasicLevel` 下额外运行一次完整战斗场景 Play 验收（含低亮度与蓝/暖色氛围切换）。
+- [x] 在 `BasicLevel` 下额外运行一次完整战斗场景 Play 验收（含低亮度与蓝/暖色氛围切换）。
 
 ### 1.2 IBL 不响应（问题 A，已定位根因）
 - [x] 核对数据链：`BP_ZZZLightDriver` 的 `EnvCubeCapture` → `RTC_CharEnvCube` + `UpdateEnvGI` 写入 `MPC_ZZZGlobal`（`EnvIntensity` / `EnvSpecIntensity` / `EnvTint`）→ `MF_ZZZ_SampleEnvCube` / `MF_ZZZ_EnvGI`。
@@ -37,7 +37,7 @@
 
 ### 1.4 与大气系统不联动（问题 C）
 - [x] 明确不实现大气实时联动，在 `QuickStart_Guide.md` 写明规范：调整氛围优先在 `BP_ZZZLightDriver` 调整 `MainLightColor` 与 `MainLightIntensity`（`SkyAtmosphere` / `SkyLight` 不驱动角色着色）。
-- [ ] 在 `BasicLevel` 与 `L_ZZZRenderTest` 下由开发者实机主观验收"仅调颜色 / 联动降亮度"的最终观感。
+- [x] 在 `BasicLevel` 与 `L_ZZZRenderTest` 下由开发者实机主观验收"仅调颜色 / 联动降亮度"的最终观感。
 
 ---
 
