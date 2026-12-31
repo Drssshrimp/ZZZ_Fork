@@ -11,8 +11,9 @@
 | :--- | :--- |
 | 引擎版本 | Unreal Engine **5.8+**（`r.Substrate=True`，`r.Substrate.ProjectGBufferFormat=0`） |
 | 工程路径 | `F:\UE\Unreal Projects\test\ZZZ_Fork\ZZZ_Fork.uproject` |
-| Git 分支 | `CharacterRendering`（基于 `main` 提交 `806366f`） |
+| Git 分支 | `CharacterRendering`（基于 `main` 提交 `806366f`，PR #1 已于 `2026-12-30` 合并进 `origin/main`，后续渲染更新继续在 `CharacterRendering` 提交推送） |
 | Git Remote | `origin` = `https://github.com/Drssshrimp/ZZZ_Fork.git` |
+| 主工作区约定 | **后续所有工作均在 `ZZZ_Fork` 进行，不再回同步旧工程 `T1`** |
 | 文档目录 | `Docs/CharacterRendering/` |
 
 ### 严禁修改的协作者核心资产（Zero-Touch Redline）
@@ -41,9 +42,9 @@
 
 | 资产路径 | 表达式统计 / 说明 |
 | :--- | :--- |
-| `/Game/Characters/Mat/M_ZZZ_Universal` | 通用身体/武器主材质；`360` 有效表达式 + `14` Comment（共 `374` 对象）。**已移除 19 个空壳 `MaterialExpressionComposite` 与 38 个 `MaterialExpressionPinBase`，全部扁平化至顶层（`SubgraphExpression=None`）。** |
+| `/Game/Characters/Mat/M_ZZZ_Universal` | 通用身体/武器主材质；保留 `Auto1` 原版 **19 个折叠子图（`Composite_0..22` / 38 个 `PinBase`）**。已清理导致崩溃的 14 条非法跨子图连线并补回 `MF_ZZZ_AdditionalLights` + `ZZZ Combine Additional Lights` 分支；同步修正了低亮度下非金属高光（`Multiply_6` 改接 `Multiply_4 = MainLightColor * MainLightIntensity`）、金属高光（`Multiply_52` 乘入 `MainLightIntensity`）、金属 MatCap 底色（`LinearInterpolate_6.A` 接入 `Max(0.15, Lerp(1.0, MainLightIntensity, 0.75))`）与边缘光 Rim（`Add_18.B` 乘入 `Max(0.2, MainLightIntensity) * Lerp(1.0, MainLightColor.RGB, 0.5)`）对主光强度的响应。 |
 | `/Game/Characters/Mat/M_ZZZ_Face` | 面部 SDF 阴影主材质；`171` 表达式（`0` Composite） |
-| `/Game/Characters/Mat/M_ZZZ_Hair` | 头发各向异性 / MatCap / SpecMask 主材质；`248` 表达式（`0` Composite） |
+| `/Game/Characters/Mat/M_ZZZ_Hair` | 头发各向异性 / MatCap / SpecMask 主材质；已修复金属高光 `Multiply_16`（为 `LinearInterpolate_8` 分支乘入 `MainLightIntensity`，与非金属高光对齐） |
 | `/Game/Characters/Mat/M_ZZZ_Outline` | 背面挤出描边主材质（配合 `OverlayMaterial` 使用）；`66` 表达式（`0` Composite） |
 | `/Game/Characters/Mat/BlackMask` | 默认黑遮罩贴图 |
 | `/Game/Characters/Mat/WhiteMask` | 默认白遮罩贴图 |
@@ -111,7 +112,7 @@
 
 | 蓝图 | 职责 |
 | :--- | :--- |
-| `BP_ZZZLightDriver` | 核心主光与实时阴影捕获驱动器（含 `DirectionalLight`、`ShadowCapture`、`ShadowCapture_Far`、`EnvCubeCapture`、`ZZZEditorLightTick`），向外暴露 `MainLightColor`、`MainLightIntensity` |
+| `BP_ZZZLightDriver` | 核心主光与实时阴影捕获驱动器（含 `DirectionalLight`、`ShadowCapture`、`ShadowCapture_Far`、`EnvCubeCapture`、`ZZZEditorLightTick`），向外暴露 `MainLightColor`、`MainLightIntensity`，并在 `ZZZ|Environment` 暴露 `bLinkEnvToMainLight`（`True`）、`EnvMainLightIntensityWeight`（`0.8`）、`EnvMinIntensityScale`（`0.15`）、`EnvMainLightColorWeight`（`0.45`）用于在 `UpdateEnvGI` 中按权重缩放 `EnvIntensity` / `EnvSpecIntensity` 并调制 `EnvTint`（零额外 RenderTarget 开销，默认值下保持 1.0 倍无偏移） |
 | `BP_ZZZLightingVolume` | 区域光照体积 |
 | `AC_ZZZHeadDriver` | 面部朝向驱动组件，向材质同步头部 Forward/Right 向量以驱动面部 SDF 阴影 |
 | `AC_ZZZShadowTarget` | 阴影捕获目标标记组件 |
@@ -122,7 +123,7 @@
 | `AC_RenderInspectCamera` | 检视镜头组件：滚轮缩放（`ZoomStepRatio=0.12`）、中键拖拽平移、`R` 键重置视角（`bResetRotationOnR=True`、`DefaultControlRot=(pitch:-10,yaw:0,roll:0)`） |
 | `BP_ZZZThirdPerson` | 展示用可操控角色蓝图，支持 3 角色实时切换与基础移动状态机（`CameraBoom`: `TargetArmLength=400`, `RelativeLocation=(0,0,8.492)`, `bUsePawnControlRotation=True`） |
 
-### 2.6 独立渲染测试关卡（`/Game/Maps/L_ZZZRenderTest.umap`）
+### 2.6 独立渲染测试关卡（`/Game/Maps/ZZZRenderTest/L_ZZZRenderTest.umap`）
 
 - `WorldSettings.DefaultGameMode` = `GM_ZZZRenderTest_C`
 - 核心 Actor 与 Outliner 分组：
@@ -163,18 +164,20 @@
    - UE Python 中 `unreal.Rotator(roll, pitch, yaw)` **不是** `(pitch, yaw, roll)`。
    - 此前生成关卡时传参错位曾导致 `PlayerStart_1` 变成 `Pitch=90`（默认仰头看天）与 `BP_ZZZLightDriver_C_0` 旋转错位，现已通过 MCP `ActorTools.set_actor_transform` 修正。后续涉及旋转务必显式指定字段名或使用 JSON `{"pitch": ..., "yaw": ..., "roll": ...}`。
 
-2. **`M_ZZZ_Universal` 打开材质编辑器崩溃（已彻底修复）**
+2. **`M_ZZZ_Universal` 打开材质编辑器崩溃与子图恢复（已彻底修复）**
    - 原症状：双击打开 `M_ZZZ_Universal` 报 `Fatal error: Cast of nullptr to MaterialGraphNode failed`。
-   - 根因：材质内残留 19 个空壳 `MaterialExpressionComposite` 与 38 个 `MaterialExpressionPinBase`，存在 63 条顶层节点直连子图内部节点的非法跨子图连线。
-   - 修复机制：`SubgraphExpression` 未暴露给 UE Python，无法用 `set_editor_property` 清零；最终通过 `MaterialEditingLibrary.delete_material_expression` 删除全部空壳节点并 `rename` 至 `/Engine/Transient`，释放 Python 引用后触发 `SystemLibrary.collect_garbage()`，利用 UE GC 自动清零所有悬空 `SubgraphExpression` 指针。
-   - 校验结果（`ZZZ_Fork` 与 `T1` 一致）：`Composite=0`, `PinBase=0`, `SubgraphExpression=0`, `RefsNotInEC=0`, `OLD_T1_REFS=0`。
-   - 注意：展开后节点布局较散，后续如无必要尽量通过 `MI_ZZZ_*` 实例调参，避免脚本向材质图写入跨子图连线。
+   - 根因：历史版本从 `MaterialExpressionComposite` 引出并残留了多条顶层节点直连子图内部节点的非法跨子图连线，导致重建材质图时内部节点找不到对应 `MaterialGraphNode`（空指针）。
+   - 最终解决状态：从 `Auto1` 备份恢复保留 **19 个折叠子图 / 38 个 `PinBase`**，定向剥离并替换 14 条非法跨子图直连（使 `MF_ZZZ_RimShadowGate` 与 `MF_ZZZ_AdditionalLights` 统一使用顶层 `WorldPosition`、`CameraVectorWS`、直连顶层 `Roughness` 及 `MPC`/`RT` 参数），随后通过 `unreal-mcp` 无损补回顶层额外光与低亮度响应节点。
+   - 操作红线：后续修改 `M_ZZZ_Universal` 时**严禁创建从顶层直连进 `Composite_*` 内部节点（或反向）的连线**，所有新增逻辑必须保持在顶层与顶层节点之间，或通过 `PinBase` 合法进出子图。
 
-3. **UE 5.8 Headless (`UnrealEditor-Cmd.exe`) 自动化规范**
+3. **蓝图新增可编辑变量同步进已加载关卡实例的坑点**
+   - 通过脚本给已有蓝图（如 `BP_ZZZLightDriver`）新增属性后，若先编译再设置 CDO 默认值，**当前编辑器已加载关卡中的现存实例**可能保留首次编译时写入的零值（`false` / `0`）。需对该实例执行 `Reset to Default`（或 MCP `ObjectTools.reset_properties`）清理覆盖，未加载的关卡（硬盘无该字段）在下次打开时会自动继承 CDO 默认值。
+
+4. **UE 5.8 Headless (`UnrealEditor-Cmd.exe`) 自动化规范**
    - 不要加 `-NullRHI`（材质/贴图/渲染相关操作需要真实 RHI）。
    - `-ExecutePythonScript` 传入路径必须使用正斜杠 `/`。
    - UE 5.8 退出清理阶段插件偶发 `EXCEPTION_ACCESS_VIOLATION` 返回码 `1`，不要仅凭退出码判断失败，应以脚本输出 JSON 报告 + 独立 T3D/二进制校验为准。
    - 绝不强杀用户正在运行的 `UnrealEditor.exe` 进程。
 
-4. **旧路径断链校验命令（必做回归）**
-   - 二进制扫描 `Content/Characters/**`、`Content/Maps/L_ZZZRenderTest.umap`、`Content/Animation/*/Materials/MI_ZZZ_*.uasset` 中是否存在 `/Game/Characters/(Miyabi|Lycaon|Soukaku)/`，结果必须为 **0**。
+5. **旧路径断链校验命令（必做回归）**
+   - 二进制扫描 `Content/Characters/**`、`Content/Maps/ZZZRenderTest/L_ZZZRenderTest.umap`、`Content/Animation/*/Materials/MI_ZZZ_*.uasset` 中是否存在 `/Game/Characters/(Miyabi|Lycaon|Soukaku)/`，结果必须为 **0**。

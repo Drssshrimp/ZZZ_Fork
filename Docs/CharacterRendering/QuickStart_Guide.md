@@ -8,7 +8,7 @@
 ## 一、快速试玩（测试场景）
 
 1. 使用 **Unreal Engine 5.8+** 打开 `ZZZ_Fork.uproject`。
-2. 打开独立渲染测试地图：**`/Game/Maps/L_ZZZRenderTest`**（`Content/Maps/L_ZZZRenderTest.umap`）。
+2. 打开独立渲染测试地图：**`/Game/Maps/ZZZRenderTest/L_ZZZRenderTest`**（`Content/Maps/ZZZRenderTest/L_ZZZRenderTest.umap`）。
 3. 点击 **Play（运行）** 即可预览三位角色：**苍角（Soukaku）**、**星见雅（Miyabi）**、**冯·莱卡恩（Lycaon）**。
 
 | 操作 | 按键 |
@@ -47,6 +47,8 @@ BP_ZZZLightDriver（场景里唯一的主光驱动器）
 
 - 在 Outliner 选中 `BP_ZZZLightDriver` 后按 **`E`** 旋转，角色身上的明暗分界、阴影和高光就会实时联动。
 - 在 Details 面板调整 **`MainLightIntensity`**（主光强度，默认 `1.0`）和 **`MainLightColor`**（主光颜色）。
+- **IBL（环境反射/补光）自动联动**：`BP_ZZZLightDriver` 的 `ZZZ|Environment` 分组已默认开启 **`bLinkEnvToMainLight`**。调低 `MainLightIntensity` 或改变 `MainLightColor` 时，系统会按 `EnvMainLightIntensityWeight`（默认 `0.8`，保底比例 `EnvMinIntensityScale = 0.15`）缩放环境漫反射/高光强度，并按 `EnvMainLightColorWeight`（默认 `0.45`）柔和染色 `EnvTint`，同时角色高光、金属 MatCap 与边缘光也会联动变暗变色（默认值 `1.0` / 纯白下观感与原版完全一致）。
+- **关于 UE 大气系统（已知限制）**：角色着色不主动读取 `SkyAtmosphere` 或 `SkyLight` 的实时亮度；因此调整白天/黄昏/夜晚氛围时，建议优先在 `BP_ZZZLightDriver` 调整 **`MainLightColor`** 与 **`MainLightIntensity`**，并按需微调 `DefaultEnv*` 参数。
 
 ### 2. 角色面部阴影驱动链
 
@@ -89,7 +91,7 @@ BP_ZZZLightDriver（场景里唯一的主光驱动器）
 | | `Mat_Functions/MF_ZZZ_*`（21 个） | 描边、SDF 面部、平滑法线解码、Ramp、Rim、SSS 等公共函数 |
 | | `BlackMask`、`WhiteMask`、`Data/T_ZZZ_Ramp_Placeholder` | 默认占位遮罩与 Ramp |
 | **角色材质实例**<br>`/Game/Animation/<角色>/Materials/` | `MI_ZZZ_<角色>_*` 及对应 `*_Outline`（共 24 个） | 日常调色、高光、描边粗细**改这里** |
-| **渲染测试地图** | `/Game/Maps/L_ZZZRenderTest.umap` | 独立展示关卡（与 `BasicLevel` 完全分离） |
+| **渲染测试地图** | `/Game/Maps/ZZZRenderTest/L_ZZZRenderTest.umap` | 独立展示关卡（与 `BasicLevel` 完全分离） |
 
 ---
 
@@ -111,7 +113,7 @@ BP_ZZZLightDriver（场景里唯一的主光驱动器）
 1. **不要**再额外部署普通 `DirectionalLight`：会和 `BP_ZZZLightDriver` 内部的平行光叠加冲突，导致光影方向分裂。
 2. **不要**在同一个关卡放多个 `BP_ZZZLightDriver`：会互相抢写 `MPC_ZZZGlobal` 和阴影 RenderTarget。
 3. **不要**放置不必要的 `VolumetricCloud`（体积云）等写实大气开销（`BasicLevel` 已移除，实测单此项占 `~1.06 ms` GPU）。
-4. **不要**随意打开大改 4 个主材质（尤其是 `M_ZZZ_Universal` 节点多，且此前为修复材质编辑器崩溃已展开全部折叠子图）。
+4. **不要**随意在主材质中跨折叠子图拉线或大幅改动主材质核心逻辑（`M_ZZZ_Universal` 已从备份恢复折叠子图结构并修复编辑器崩溃问题，日常调参改各角色 `MI_ZZZ_*` 实例即可）。
 5. **不要**给任何 `*_N` 法线贴图勾选 **`Flip Green Channel`**：全部 9 张法线贴图已按 DirectX `-Y` 与修正后的 FBX Binormal 对齐（`Flip Green Channel = False`）；也不要改动 `*_ORM` / `*_Mask2` / `*_Face_Mask` 的 `sRGB = False` 和 `TC_Masks` 压缩设置。
 6. **不要**移动或重命名 `/Game/Characters/Mat/**` 或 `/Game/Characters/BluePrint/**` 目录，否则全局材质与蓝图引用会断链。
 7. **不要**覆盖或修改 `SK_*_Full_Skeleton` 骨骼文件（战斗用的 `Weapon_Base` / `Weapon_Tip` Socket 位于其中）。
