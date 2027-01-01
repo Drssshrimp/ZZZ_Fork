@@ -7,6 +7,9 @@
 #include "TimelineRule/TimelineRuleIDs.h"
 #include "Components/DodgeChargeComponent.h"
 #include "Components/MeleeTraceComponent.h"
+#include "Components/CameraControlComponent.h"
+#include "Components/LockOnPointComponent.h"
+#include "Components/LockOnComponent.h"
 #include "MotionWarpingComponent.h"
 #include "AbilitySystemComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -42,6 +45,13 @@ ACharacterBase::ACharacterBase(const FObjectInitializer& ObjectInitializer)
 	MotionWarpingComponent = CreateDefaultSubobject<UMotionWarpingComponent>(TEXT("MotionWarping"));
 
 	MeleeTraceComponent = CreateDefaultSubobject<UMeleeTraceComponent>(TEXT("MeleeTrace"));
+
+	CameraControlComponent = CreateDefaultSubobject<UCameraControlComponent>(TEXT("CameraControl"));
+
+	LockOnPointComponent = CreateDefaultSubobject<ULockOnPointComponent>(TEXT("LockOnPoint"));
+	LockOnPointComponent->SetupAttachment(RootComponent);
+
+	LockOnComponent = CreateDefaultSubobject<ULockOnComponent>(TEXT("LockOn"));
 
 
 
@@ -120,6 +130,12 @@ void ACharacterBase::SendAbilitiesChangedEvent()
 void ACharacterBase::BeginPlay()
 {
 	Super::BeginPlay();
+
+	UE_LOG(LogTemp, Log, TEXT("[LockOn] BeginPlay %s: CameraControl=%s, LockOnPoint=%s, LockOn=%s"),
+		*GetName(),
+		CameraControlComponent ? TEXT("valid") : TEXT("NULL"),
+		LockOnPointComponent ? TEXT("valid") : TEXT("NULL"),
+		LockOnComponent ? TEXT("valid") : TEXT("NULL"));
 
 	GrantAbilities(StartingAbilities);
 }

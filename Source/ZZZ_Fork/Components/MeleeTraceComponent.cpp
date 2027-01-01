@@ -188,6 +188,7 @@ void UMeleeTraceComponent::ReportHit(AActor* Owner, AActor* Target, const FHitRe
 	Payload.Instigator = Owner;
 	Payload.Target = Target;
 	Payload.TargetData = UAbilitySystemBlueprintLibrary::AbilityTargetDataFromHitResult(Hit);
+	Payload.InstigatorTags.AddTag(Config.AttackTypeTag);
 
 	UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(Owner, Config.HitEventTag, Payload);
 }

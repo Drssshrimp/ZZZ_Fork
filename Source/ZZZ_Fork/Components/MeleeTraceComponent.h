@@ -58,6 +58,10 @@ struct FHitScanWindowConfig
 	// 命中时发给 GA 的事件 Tag（GA 用 WaitGameplayEvent 监听同一个 Tag）
 	UPROPERTY(EditAnywhere, Category = "HitScan", meta = (Categories = "Event"))
 	FGameplayTag HitEventTag;
+
+	// 轻重击分类路由 Tag（只做功能门槛：连段/取消窗口路由；无数值影响）
+	UPROPERTY(EditAnywhere, Category = "HitScan", meta = (Categories = "Attack.Type"))
+	FGameplayTag AttackTypeTag;
 };
 
 /**

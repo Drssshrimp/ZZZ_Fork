@@ -17,6 +17,9 @@ class UTimelineRuleManagerComponent;
 class UDodgeChargeComponent;
 class UMotionWarpingComponent;
 class UMeleeTraceComponent;
+class UCameraControlComponent;
+class ULockOnPointComponent;
+class ULockOnComponent;
 class UInputAction;
 struct FInputActionValue;
 
@@ -47,6 +50,15 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Melee")
 	UMeleeTraceComponent* GetMeleeTraceComponent() const { return MeleeTraceComponent; }
+
+	UFUNCTION(BlueprintCallable, Category = "Camera")
+	UCameraControlComponent* GetCameraControlComponent() const { return CameraControlComponent; }
+
+	UFUNCTION(BlueprintCallable, Category = "LockOn")
+	ULockOnPointComponent* GetLockOnPointComponent() const { return LockOnPointComponent; }
+
+	UFUNCTION(BlueprintCallable, Category = "LockOn")
+	ULockOnComponent* GetLockOnComponent() const { return LockOnComponent; }
 
 	// 有移动输入且处于「允许被移动打断」窗口时，打断当前 montage 并衔接移动速度
 	void TryCancelMontageByMoveInput();
@@ -81,6 +93,15 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UCameraComponent> FollowCamera;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UCameraControlComponent> CameraControlComponent;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "LockOn", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<ULockOnPointComponent> LockOnPointComponent;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "LockOn", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<ULockOnComponent> LockOnComponent;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "AbilitySystem", meta = (AllowPrivateAccess = "true"))
 	TArray<TSubclassOf<UGameplayAbility>> StartingAbilities;
