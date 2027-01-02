@@ -121,3 +121,62 @@
    - 为 `SK_Miyabi_Full` / `SK_Soukaku_Full` / `SK_Lycaon_Full` 生成 `LOD1` / `LOD2`，控制远景顶点数与蒙皮成本。
 6. **排查场景 `Lights in scene = 14` 来源**
    - 检查 `BasicLevel` 或蓝图动态生成的辅助灯，确保无多余投影光源。
+
+---
+
+## 五、阶段三阴影捕捉 V2 与渲染调优实机复测（2027-01-02）
+
+### 1. 本轮已落盘的渲染与配置优化摘要
+
+- **ShadowCapture V2 原生 CRP 纯深度**：`BP_ZZZLightDriver` 双捕获组件开启 `bRenderInMainRenderer=true`、`bExcludeFromSceneTextureExtents=true`、`bMainViewFamily=true`、`bUseRayTracingIfEnabled=false`、`PRM_UseShowOnlyList`、安全远平面 `6000 / 12000 cm`、Far `bCaptureOnMovement` 隔帧分频、光空间 OBB 棱柱裁剪。
+- **阴影精度与滤波校准**：`RT_CharShadowMap.uasset` 修复并永久保存为 `2048 × 2048`；离散三档收紧为 **`{384, 512, 640}`**（新增运行态 `< 250 cm` 特写单人优先锁档）；3 套主材质 `ShadowFilterQuality = 0`（`4×4 Tent 16-tap`）。
+- **项目级 `Config/DefaultEngine.ini`**：关闭 `r.RayTracing`、`r.RayTracing.RayTracingProxies.ProjectEnabled`、`r.DistanceFieldShadowing`、`r.VolumetricFog`、`r.AmbientOcclusionLevels`、`r.DefaultFeature.MotionBlur`；反射切为 `r.ReflectionMethod=2`（SSR）；`r.BloomQuality=2`；`r.Shadow.Virtual.ResolutionLodBiasDirectional(Moving)=-0.75`；抗锯齿保持 `r.AntiAliasingMethod=4`（TSR）并开启 `r.TSR.History.R11G11B10=1` 与 `r.TSR.AsyncCompute=3`。
+- **双关卡同步**：`L_ZZZRenderTest` 与 `BasicLevel` 的 `SkyLight` 关闭 `bRealTimeCapture`，`ExponentialHeightFog` 关闭体积雾，`PP_Global` 保持手动曝光 `EV100=0.0`、`MotionBlurAmount=0.0`、软件 Lumen 降参数（`0.5` / `10000 cm`）+ `ScreenSpace` SSR。
+
+### 2. 三阶段实机 `stat gpu` 对比
+
+> **口径提示**：初始基线为 `BasicLevel`（1 角色、`290.9K Prims`）；V2 复测与最终调优版均为 `L_ZZZRenderTest`（**4 角色同屏**、`654.4K Prims`）。最终版开启 `r.TSR.AsyncCompute=3` 后，TSR 主体耗时从 Graphics 队列迁移至 Compute 队列。
+
+| 指标 | 优化前基线<br>(`BasicLevel`, 1 角色) | ShadowCapture V2 后<br>(`L_ZZZRenderTest`, 4 角色) | **最终调优版**<br>(`L_ZZZRenderTest`, 4 角色) |
+| :--- | :---: | :---: | :---: |
+| **`GPU Graphics Queue`** | `9.24 ms` | `6.38 ms` | **`3.63 ms`** (`Max 3.98`) |
+| **`GPU Compute Queue`** | — | `3.60 ms` | **`6.25 ms`** *(含迁入的 TSR `2.63 ms`)* |
+| `Basepass` | `0.85 ms` | `0.18 ms` | **`0.18 ms`** |
+| `CustomRenderPasses` | — | `0.15 ms` | **`0.15 ms`** *(真 `2048²`)* |
+| `RenderDeferredLighting` | `1.19 ms` | `0.99 ms` | **`0.91 ms`** |
+| `Lights` | `0.55 ms` | `0.56 ms` | **`0.49 ms`** |
+| `Shadow Depths` (VSM) | `0.32 ms` | `0.38 ms` | **`0.41 ms`** *(`-0.75`)* |
+| `Shadow Projection` | `0.46 ms` | `0.46 ms` | **`0.37 ms`** |
+| `Translucency` (描边总计) | — | `0.08 ms` | **`0.08 ms`** |
+| `Translucent Lighting` | — | `0.09 ms` | **`0.09 ms`** |
+| `Render Velocities` | `0.13 ms` | `0.16 ms` | **`0.16 ms`** |
+| `ScreenSpace Reflections` | — | — | **`0.05 ms`** |
+| `LumenReflections` | `0.31 ms` | `0.08 ms` | **已移除 (`0 ms`)** |
+| `DistanceField Shadows` | — | `0.06 ms` | **已移除 (`0 ms`)** |
+| `RayTracingDynamicGeometry` / `Scene` | `39,117 verts` | `0.09 / 0.05 ms` (`108K verts`) | **已移除 (`0 ms`)** |
+| `VolumetricCloud` / `MotionBlur` | `1.06 ms` / `0.13 ms` | 已移除 | **已移除 (`0 ms`)** |
+| `TSR` (Graphics / Compute) | `2.24 ms` (Gfx) | `2.27 ms` (Gfx) + `0.42 ms` (Cmp) | `0.02 ms` (Gfx) + **`2.63 ms`** (Cmp) |
+| `LumenScreenProbeGather` (Cmp) | — | `1.94 ms` | **`2.01 ms`** |
+| `LumenSceneLighting` (Cmp) | — | `0.79 ms` | **`1.17 ms`** |
+| `Slate UI` *(编辑器)* | `1.02 ms` | `0.98 ms` | `0.92 ms` |
+
+### 3. 最新瓶颈判断
+
+- 角色自身渲染开销已极轻（4 角色合计 `Basepass 0.18 ms` + `CustomRenderPasses 0.15 ms` + `Translucency 0.08 ms` ≈ **`0.41 ms`**）；
+- 当前真正占绝对大头的是 **Compute 队列上的 Lumen GI（`3.18 ms`）与 TSR（`2.63 ms`）**。后续若需进一步压帧耗时，应优先做 **`sg.GlobalIlluminationQuality` 真降档**（`PP_Global` 中的 `0.5` 乘数不足以替代降 Scalability 档位），以及面向多角色战斗的 **骨骼网格 LOD + 远距关描边 Overlay** 与 **`*_ORM` / `*_Mask2` 贴图 `LOD Bias=1`**。
+
+### 4. Lumen GI 真降档 + LOD + Mipmap 复测（2027-01-02 最终版）
+
+落地项：新增 `Config/DefaultScalability.ini`（将 Epic `[GlobalIlluminationQuality@3]` 对齐官方 High `@2`）、3 角色生成 `LOD1/LOD2`（50% / 25%）、18 张 `2048²` `*_ORM`/`*_Mask2` 设置 `LODBias=1`、描边 `14~19.5 m` 平滑透明度淡出 + `20 m` 原生硬剔除（`OverlayMaterialMaxDrawDistance=2000`）。
+
+| 指标 | Lumen 降档前 (`L_ZZZRenderTest`, 4 角色) | **Lumen 降档后** (`L_ZZZRenderTest`, 4 角色) | 变化 |
+| :--- | :---: | :---: | :---: |
+| **`GPU Compute Queue`** | `6.25 ms` | **`4.78 ms`** | **`-1.47 ms (-23.5%)`** |
+| **`LumenScreenProbeGather`** | `2.01 ms` | **`1.37 ms`** | **`-0.64 ms (-31.8%)`** |
+| **`LumenSceneLighting`** | `1.17 ms` | **`0.58 ms`** | **`-0.59 ms (-50.4%)`** |
+| **Lumen GI 合计** | `3.18 ms` | **`1.95 ms`** | **`-1.23 ms (-38.7%)`** |
+| `GPU Graphics Queue` | `3.63 ms` | **`3.62 ms`** | 持平 |
+| `RenderDeferredLighting` Wait | `1.82 ms` | **`0.56 ms`** | **`-1.26 ms (-69.2%)`** |
+| `Basepass` / `CustomRenderPasses` | `0.18` / `0.15 ms` | **`0.17` / `0.13 ms`** | 极轻 |
+| `Shadow Projection` / `SSR` | `0.37` / `0.05 ms` | **`0.34` / `0.03 ms`** | 轻微再降 |
+| `TSR` (Compute) | `2.63 ms` | `2.63 ms` | 保留高质量异步超分 |
